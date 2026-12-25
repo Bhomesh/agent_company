@@ -1,0 +1,92 @@
+# Supported Tech Stacks — varies by project requirement & domain
+# The company is industry-agnostic; the stack is chosen per project.
+
+domains:
+  web_application:
+    label: "Web Application"
+    stacks:
+      - name: "React + Node.js + PostgreSQL"
+        frontend: ["React", "TypeScript", "Tailwind CSS"]
+        backend: ["Node.js", "Express", "TypeScript"]
+        database: ["PostgreSQL"]
+        deploy: ["Docker", "Vercel / AWS"]
+      - name: "Next.js + PostgreSQL"
+        frontend: ["Next.js", "TypeScript", "Tailwind CSS"]
+        backend: ["Next.js API Routes", "Node.js"]
+        database: ["PostgreSQL"]
+        deploy: ["Vercel", "Docker"]
+
+  mobile_application:
+    label: "Mobile Application"
+    stacks:
+      - name: "React Native + Node.js + PostgreSQL"
+        frontend: ["React Native", "TypeScript"]
+        backend: ["Node.js", "Express"]
+        database: ["PostgreSQL"]
+        deploy: ["Expo", "AWS"]
+      - name: "Flutter + Python FastAPI + PostgreSQL"
+        frontend: ["Flutter", "Dart"]
+        backend: ["Python", "FastAPI"]
+        database: ["PostgreSQL"]
+        deploy: ["Docker", "AWS / GCP"]
+
+  ai_ml_application:
+    label: "AI / ML Application"
+    stacks:
+      - name: "Python FastAPI + React + PostgreSQL + Vector DB"
+        frontend: ["React", "TypeScript"]
+        backend: ["Python", "FastAPI"]
+        database: ["PostgreSQL", "pgvector / Chroma / Pinecone"]
+        ai: ["LangChain", "LlamaIndex", "OpenAI / Anthropic / Local LLM"]
+        deploy: ["Docker", "AWS / GCP / Azure"]
+
+  cloud_infrastructure:
+    label: "Cloud Infrastructure / DevOps"
+    stacks:
+      - name: "Terraform + Kubernetes + Docker + CI/CD"
+        iac: ["Terraform", "OpenTofu"]
+        orchestration: ["Kubernetes", "Docker"]
+        ci_cd: ["GitHub Actions", "GitLab CI", "ArgoCD"]
+        cloud: ["AWS", "GCP", "Azure"]
+        monitoring: ["Prometheus", "Grafana", "ELK"]
+
+  data_analytics:
+    label: "Data Analytics / BI"
+    stacks:
+      - name: "Python + SQL + PowerBI / Tableau + Airflow"
+        language: ["Python", "SQL"]
+        orchestration: ["Apache Airflow", "dbt"]
+        visualization: ["PowerBI", "Tableau", "Superset"]
+        warehouse: ["Snowflake", "BigQuery", "PostgreSQL"]
+        deploy: ["Docker", "AWS / GCP"]
+
+  cybersecurity:
+    label: "Cybersecurity Application"
+    stacks:
+      - name: "Python + React + SIEM / SOAR stack"
+        frontend: ["React", "TypeScript"]
+        backend: ["Python", "FastAPI"]
+        security: ["Wazuh", "Elastic SIEM", "TheHive"]
+        database: ["PostgreSQL", "Elasticsearch"]
+        deploy: ["Docker", "Kubernetes"]
+
+  desktop_application:
+    label: "Desktop Application"
+    stacks:
+      - name: "Electron + Node.js + SQLite"
+        frontend: ["React", "TypeScript"]
+        backend: ["Node.js", "Electron"]
+        database: ["SQLite"]
+        deploy: ["Electron Builder", "MSI / DMG"]
+
+  embedded_iot:
+    label: "Embedded / IoT"
+    stacks:
+      - name: "C/C++ + Python + MQTT + Cloud"
+        device: ["C", "C++", "MicroPython"]
+        protocol: ["MQTT", "CoAP", "HTTP"]
+        backend: ["Python", "Node.js"]
+        cloud: ["AWS IoT", "Azure IoT", "GCP IoT"]
+
+# Default stack used when none specified
+default_stack: "React + Node.js + PostgreSQL"

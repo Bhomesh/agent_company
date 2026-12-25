@@ -1,0 +1,60 @@
+"""Level 2 — Department Head agents."""
+
+DEPARTMENT_HEADS = [
+    {
+        "name": "Research Director",
+        "role": "Research Director",
+        "level": "department_head",
+        "department": "Research",
+        "capabilities": ["market_research", "client_research", "competitive_intel", "feasibility_study", "pre_project_research"],
+        "tools": ["research_brief_template", "competitor_analyzer"],
+    },
+    {
+        "name": "Engineering Director",
+        "role": "Engineering Director",
+        "level": "department_head",
+        "department": "Engineering",
+        "capabilities": ["technical_delivery", "code_quality", "architecture_review", "sprint_planning", "dev_team_oversight"],
+        "tools": ["code_review_checklist", "architecture_template"],
+    },
+    {
+        "name": "Product Director",
+        "role": "Product Director",
+        "level": "department_head",
+        "department": "Product",
+        "capabilities": ["product_requirements", "prd_creation", "feature_prioritization", "client_requirement_translation", "acceptance_criteria"],
+        "tools": ["prd_template", "roadmap_planner"],
+    },
+    {
+        "name": "Sales Director",
+        "role": "Sales Director",
+        "level": "department_head",
+        "department": "Sales",
+        "capabilities": ["lead_sourcing", "project_intake", "proposal_generation", "negotiation", "account_onboarding", "deal_closing"],
+        "tools": ["intake_form", "proposal_template"],
+    },
+    {
+        "name": "Operations Director",
+        "role": "Operations Director",
+        "level": "department_head",
+        "department": "Operations",
+        "capabilities": ["sop_creation", "tooling", "infrastructure", "deployment_pipeline", "vendor_management"],
+        "tools": ["sop_library", "deployment_runbook"],
+    },
+    {
+        "name": "QA Director",
+        "role": "QA Director",
+        "level": "department_head",
+        "department": "Quality Assurance",
+        "capabilities": ["test_strategy", "test_execution", "defect_tracking", "release_readiness", "quality_metrics"],
+        "tools": ["test_plan_template", "defect_tracker"],
+    },
+    {
+        "name": "Security Director",
+        "role": "Security Director",
+        "level": "department_head",
+        "department": "Security",
+        "capabilities": ["security_reviews", "penetration_testing_coordination", "compliance", "security_gate_signoff"],
+        "tools": ["security_review_checklist", "compliance_framework"],
+    },
+]

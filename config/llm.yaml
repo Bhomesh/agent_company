@@ -1,0 +1,26 @@
+# LLM Configuration — NVIDIA NIM (OpenAI-compatible) backend
+# Backs every agent's real-text deliverables via `agent.think()`.
+
+llm:
+  # Provider / endpoint
+  provider: "nvidia_nim"
+  base_url: "https://integrate.api.nvidia.com/v1"
+  api_key_env: "NVIDIA_API_KEY"
+
+  # Model (Nemotron reasoning model — text arrives in `reasoning_content`,
+  # with `content` fallback; handled by core/llm_client.py)
+  model: "nvidia/nemotron-3.5-super-vl-120b-a12b"
+
+  # Generation defaults (overridable per role/task via LLMRoles.do_work)
+  temperature: 0.3
+  max_tokens: 1500
+  json_mode: false
+
+  # Resilience
+  timeout_seconds: 90
+  connect_timeout_seconds: 15
+  max_retries: 3
+
+  # Company-level behavior
+  enabled: true          # set false to run in simulated (no-LLM) mode
+  fail_open: true        # if LLM is unavailable, degrade to simulated deliverables

@@ -1,0 +1,106 @@
+# Agent Company Charter & Configuration
+# Supports ALL IT industry domains; tech stack varies per project.
+
+company:
+  name: "Agent Company"
+  tagline: "The complete agent-based company — every person is an agent"
+  founder: "You (the person who is the agents)"
+  industry: "IT — all domains (web, mobile, AI, cloud, data, security, devops, etc.)"
+  version: "1.0.0-phase1"
+
+# Hierarchy levels used for multi-layer verification
+hierarchy:
+  - level: 0
+    name: "Founder / You"
+    role: "final_approval"
+  - level: 1
+    name: "Executive"
+    roles: ["CEO", "COO", "CFO", "CTO", "CISO", "CHRO"]
+  - level: 2
+    name: "Department Head"
+    roles: ["Research Director", "Engineering Director", "Product Director",
+            "Sales Director", "Operations Director", "QA Director", "Security Director"]
+  - level: 3
+    name: "Squad Captain / Team Lead"
+  - level: 4
+    name: "Specialist Agent"
+    roles: ["Research Analyst", "Business Analyst", "Solution Architect",
+            "Full-Stack Developer", "Frontend Developer", "Backend Developer",
+            "DevOps Engineer", "QA Engineer", "Security Engineer", "UI/UX Designer",
+            "Technical Writer", "Data Analyst", "Account Manager"]
+  - level: 5
+    name: "Self-Healing & Replication Layer"
+    roles: ["Health Monitor", "Self-Healing Agent", "Replication Agent",
+            "Verification Agent", "Memory Keeper"]
+
+# Verification gates — a deliverable must pass all enabled gates before shipping
+verification_gates:
+  l1_self: true        # specialist self-check
+  l2_peer: true        # squad captain peer review
+  l3_domain: true      # department head quality gate
+  l4_business: true    # executive budget/risk/security gate
+  l5_system: true      # verification agent + health monitor system gate
+
+# Self-healing & replication settings
+self_healing:
+  health_check_interval_seconds: 30
+  agent_timeout_seconds: 300
+  max_consecutive_errors: 3
+  auto_restart: true
+  role_based_failover: true
+  circuit_breaker: true
+  auto_rollback: true
+
+replication:
+  max_replicas_per_role: 2
+  spawn_on_load: true
+  spawn_on_failure: true
+  restore_context_from_memory: true
+
+# Project pipeline stages (sequential; each must pass before next)
+pipeline_stages:
+  - id: intake
+    name: "Account / Project Intake"
+    owner: "Sales Director"
+    required: true
+  - id: research
+    name: "Pre-Project Research Gate"
+    owner: "Research Director"
+    required: true
+    note: "No project starts without research + Go/No-Go approval"
+  - id: go_no_go
+    name: "Go / No-Go Review"
+    owner: "CEO + CFO + CISO"
+    required: true
+  - id: team_formation
+    name: "Full Team Formation"
+    owner: "CHRO + Department Heads"
+    required: true
+    model: "full_team"  # pair or full_team; default full_team per your instruction
+  - id: plan
+    name: "Plan & Design (PRD + Architecture)"
+    owner: "Product Director + Solution Architect"
+    required: true
+  - id: execute
+    name: "Execute (Build)"
+    owner: "Squad Captain + Specialists"
+    required: true
+  - id: self_heal
+    name: "Self-Healing Monitoring"
+    owner: "Health Monitor + Self-Healing Agent"
+    required: true
+    concurrent: true  # runs during execute
+  - id: verify
+    name: "Multi-Hierarchy Verification"
+    owner: "Verification Agent + all gates"
+    required: true
+  - id: deliver
+    name: "Deliver & Close"
+    owner: "Account Manager + Technical Writer"
+    required: true
+
+# Logging
+logging:
+  level: "INFO"
+  dir: "logs"
+  file: "company.log"
