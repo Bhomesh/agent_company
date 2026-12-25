@@ -7,12 +7,16 @@ Self-healing runs concurrently during execution.
 
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 import time
 import uuid
 from typing import Any, Dict, List, Optional
 
 from .agent import Agent, AgentLevel
+
+logger = logging.getLogger("agent_company.pipeline")
 
 
 class ProjectPipeline:
@@ -54,14 +58,14 @@ class ProjectPipeline:
         }
 
         self.company.memory.save_project(project_id, project)
-        print(f"\n{'='*60}")
-        print(f"AGENT COMPANY — PROJECT {project_id}")
-        print(f"{'='*60}")
-        print(f"Client: {client_name}")
-        print(f"Domain: {domain}")
-        print(f"Tech stack: {tech_stack or '(company default)'}")
-        print(f"Description: {project_description}")
-        print(f"{'='*60}\n")
+        logger.info(f"\n{'='*60}")
+        logger.info(f"AGENT COMPANY — PROJECT {project_id}")
+        logger.info(f"{'='*60}")
+        logger.info(f"Client: {client_name}")
+        logger.info(f"Domain: {domain}")
+        logger.info(f"Tech stack: {tech_stack or '(company default)'}")
+        logger.info(f"Description: {project_description}")
+        logger.info(f"{'='*60}\n")
 
         try:
             # Stage 1: Intake
@@ -76,7 +80,7 @@ class ProjectPipeline:
             if not go.get("approved", False):
                 project["status"] = "rejected"
                 self.company.memory.save_project(project_id, project)
-                print(f"\n[PROJECT {project_id}] REJECTED at Go/No-Go.\n")
+                logger.info(f"\n[PROJECT {project_id}] REJECTED at Go/No-Go.\n")
                 return project
 
             # Stage 4: Full Team Formation
@@ -101,9 +105,9 @@ class ProjectPipeline:
             project["updated_at"] = time.time()
             self.company.memory.save_project(project_id, project)
 
-            print(f"\n{'='*60}")
-            print(f"PROJECT {project_id} DELIVERED ✅")
-            print(f"{'='*60}\n")
+            logger.info(f"\n{'='*60}")
+            logger.info(f"PROJECT {project_id} DELIVERED ✅")
+            logger.info(f"{'='*60}\n")
             return project
 
         except Exception as exc:  # pragma: no cover - pipeline guard
@@ -111,7 +115,112 @@ class ProjectPipeline:
             project["error"] = str(exc)
             project["updated_at"] = time.time()
             self.company.memory.save_project(project_id, project)
-            print(f"\n[PROJECT {project_id}] FAILED: {exc}\n")
+            logger.error(f"\n[PROJECT {project_id}] FAILED: {exc}\n")
+            return project
+
+    # ASYNC ADDITION: non-blocking counterpart of run().
+    # Mirrors run() stage-for-stage but executes each stage in a worker thread
+    # (asyncio.to_thread) so LLM calls never block the event loop. Research and
+    # team formation are independent after intake, so they run concurrently via
+    # asyncio.gather(). The go/no-go gate and all 5 verification gates remain
+    # strictly sequential — no stage begins until its predecessor finishes.
+    async def async_run(
+        self,
+        client_name: str,
+        project_description: str,
+        domain: str = "web_application",
+        tech_stack: Optional[str] = None,
+        budget: Optional[float] = None,
+        deadline: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Run the pipeline asynchronously.
+
+        Same contract and return shape as run(), but stages are dispatched on
+        worker threads and independent stages run concurrently. Verification
+        gates (L1–L5) always run in order, one after another.
+        """
+        project_id = f"proj-{uuid.uuid4().hex[:8]}"
+        now = time.time()
+
+        project: Dict[str, Any] = {
+            "project_id": project_id,
+            "client_name": client_name,
+            "description": project_description,
+            "domain": domain,
+            "tech_stack": tech_stack,
+            "budget": budget,
+            "deadline": deadline,
+            "status": "intake",
+            "stages": {},
+            "team": [],
+            "artifacts": {},
+            "verification": {},
+            "created_at": now,
+            "updated_at": now,
+        }
+
+        self.company.memory.save_project(project_id, project)
+        logger.info(f"\n{'='*60}")
+        logger.info(f"AGENT COMPANY — PROJECT {project_id}")
+        logger.info(f"{'='*60}")
+        logger.info(f"Client: {client_name}")
+        logger.info(f"Domain: {domain}")
+        logger.info(f"Tech stack: {tech_stack or '(company default)'}")
+        logger.info(f"Description: {project_description}")
+        logger.info(f"{'='*60}\n")
+
+        try:
+            # Stage 1: Intake (must run first — later stages depend on its output)
+            await asyncio.to_thread(self._stage_intake, project_id, project)
+
+            # ASYNC ADDITION: Research and Team Formation don't depend on each
+            # other once intake is done, so run them concurrently.
+            research, team = await asyncio.gather(
+                asyncio.to_thread(self._stage_research, project_id, project),
+                asyncio.to_thread(
+                    self._stage_team_formation, project_id, project, domain, tech_stack
+                ),
+            )
+            project["artifacts"]["research"] = research
+            project["team"] = team
+
+            # Stage 3: Go / No-Go (depends on research — sequential gate)
+            go = await asyncio.to_thread(self._stage_go_no_go, project_id, project, research)
+            if not go.get("approved", False):
+                project["status"] = "rejected"
+                self.company.memory.save_project(project_id, project)
+                logger.info(f"\n[PROJECT {project_id}] REJECTED at Go/No-Go.\n")
+                return project
+
+            # Stage 5: Plan & Design (depends on team)
+            plan = await asyncio.to_thread(self._stage_plan, project_id, project, team)
+            project["artifacts"]["plan"] = plan
+
+            # Stage 6: Execute (with concurrent self-healing inside the stage)
+            result = await asyncio.to_thread(self._stage_execute, project_id, project, team)
+
+            # Stage 7: Multi-hierarchy Verification — all 5 gates, strictly sequential.
+            verification = await asyncio.to_thread(self._stage_verify, project_id, project, result)
+            project["verification"] = verification
+
+            # Stage 8: Deliver & Close
+            await asyncio.to_thread(self._stage_deliver, project_id, project, result)
+
+            project["status"] = "delivered"
+            project["updated_at"] = time.time()
+            self.company.memory.save_project(project_id, project)
+
+            logger.info(f"\n{'='*60}")
+            logger.info(f"PROJECT {project_id} DELIVERED ✅")
+            logger.info(f"{'='*60}\n")
+            return project
+
+        except Exception as exc:  # pragma: no cover - pipeline guard
+            project["status"] = "failed"
+            project["error"] = str(exc)
+            project["updated_at"] = time.time()
+            self.company.memory.save_project(project_id, project)
+            logger.error(f"\n[PROJECT {project_id}] FAILED: {exc}\n")
             return project
 
     # ---------------------------------------------------------------- #
@@ -174,7 +283,7 @@ class ProjectPipeline:
     # Stages
     # ---------------------------------------------------------------- #
     def _stage_intake(self, project_id: str, project: Dict[str, Any]) -> None:
-        print("[1/8] INTAKE — Sales Director logging account...")
+        logger.info("[1/8] INTAKE — Sales Director logging account...")
         sales = self.company.agents_by_role("Sales Director")
         owner = sales[0] if sales else None
         if owner:
@@ -189,10 +298,10 @@ class ProjectPipeline:
         }
         self.company.memory.save_project(project_id, project)
         if owner:
-            print(f"    ✅ Intake brief by {owner.role}.")
+            logger.info(f"    ✅ Intake brief by {owner.role}.")
 
     def _stage_research(self, project_id: str, project: Dict[str, Any]) -> Dict[str, Any]:
-        print("[2/8] RESEARCH GATE — Research Analyst + Research Director...")
+        logger.info("[2/8] RESEARCH GATE — Research Analyst + Research Director...")
         rd = self.company.agents_by_role("Research Director")
         ra = self.company.agents_by_role("Research Analyst")
         owner = rd[0] if rd else None
@@ -231,13 +340,13 @@ class ProjectPipeline:
         }
         self.company.memory.save_project(project_id, project)
         self.company.memory.save_artifact(project_id, "research", research)
-        print("    ✅ Research gate passed.")
+        logger.info("    ✅ Research gate passed.")
         return research
 
     def _stage_go_no_go(
         self, project_id: str, project: Dict[str, Any], research: Dict[str, Any]
     ) -> Dict[str, Any]:
-        print("[3/8] GO / NO-GO — CEO + CFO + CISO review...")
+        logger.info("[3/8] GO / NO-GO — CEO + CFO + CISO review...")
         ceo = self.company.agents_by_role("CEO")
         cfo = self.company.agents_by_role("CFO")
         ciso = self.company.agents_by_role("CISO")
@@ -287,13 +396,13 @@ class ProjectPipeline:
         project["stages"]["go_no_go"] = decision
         self.company.memory.save_decision(f"gonogo-{project_id}", decision)
         self.company.memory.save_project(project_id, project)
-        print(f"    {'✅ APPROVED' if approved else '❌ REJECTED'} — {decision['reason'][:80]}")
+        logger.info(f"    {'✅ APPROVED' if approved else '❌ REJECTED'} — {decision['reason'][:80]}")
         return decision
 
     def _stage_team_formation(
         self, project_id: str, project: Dict[str, Any], domain: str, tech_stack: Optional[str]
     ) -> List[Dict[str, Any]]:
-        print("[4/8] FULL TEAM FORMATION — CHRO + Department Heads assemble squad...")
+        logger.info("[4/8] FULL TEAM FORMATION — CHRO + Department Heads assemble squad...")
         chro = self.company.agents_by_role("CHRO")
         if chro:
             chro[0].mark_busy()
@@ -320,9 +429,9 @@ class ProjectPipeline:
             "completed_at": time.time(),
         }
         self.company.memory.save_project(project_id, project)
-        print(f"    ✅ Squad formed: {len(squad)} agents")
+        logger.info(f"    ✅ Squad formed: {len(squad)} agents")
         for m in squad:
-            print(f"       • {m['name']} — {m['role']}")
+            logger.info(f"       • {m['name']} — {m['role']}")
         return squad
 
     def _build_full_squad(self, domain: str, tech_stack: Optional[str]) -> List[Dict[str, Any]]:
@@ -390,7 +499,7 @@ class ProjectPipeline:
         return squad
 
     def _stage_plan(self, project_id: str, project: Dict[str, Any], team: List[Dict[str, Any]]) -> Dict[str, Any]:
-        print("[5/8] PLAN & DESIGN — Product Director + Solution Architect...")
+        logger.info("[5/8] PLAN & DESIGN — Product Director + Solution Architect...")
         pm = self.company.agents_by_role("Product Director")
         arch = self.company.agents_by_role("Solution Architect")
         owner = pm[0] if pm else None
@@ -438,13 +547,13 @@ class ProjectPipeline:
         }
         self.company.memory.save_project(project_id, project)
         self.company.memory.save_artifact(project_id, "plan", plan)
-        print("    ✅ Plan & design complete.")
+        logger.info("    ✅ Plan & design complete.")
         return plan
 
     def _stage_execute(
         self, project_id: str, project: Dict[str, Any], team: List[Dict[str, Any]]
     ) -> Dict[str, Any]:
-        print("[6/8] EXECUTE — Squad Captain delegates to specialists (self-healing active)...")
+        logger.info("[6/8] EXECUTE — Squad Captain delegates to specialists (self-healing active)...")
         cap = next((m for m in team if m["level"] == "squad_captain"), None)
         if cap:
             cap_agent = self.company.get_agent(cap["agent_id"])
@@ -474,7 +583,7 @@ class ProjectPipeline:
                 project["artifacts"]["implementation"] += (
                     f"\n\n--- {member['role']} ---\n{output[:2500]}"
                 )
-                print(f"       ✓ {member['role']} deliverable ready.")
+                logger.info(f"       ✓ {member['role']} deliverable ready.")
 
         if cap:
             cap_agent = self.company.get_agent(cap["agent_id"])
@@ -488,7 +597,7 @@ class ProjectPipeline:
         }
         self.company.memory.save_project(project_id, project)
         self.company.memory.save_artifact(project_id, "execution_results", results)
-        print(f"    ✅ Execution complete: {len(results)} workstreams done.")
+        logger.info(f"    ✅ Execution complete: {len(results)} workstreams done.")
         return results
 
     def _task_for_role(self, role: str) -> str:
@@ -513,7 +622,7 @@ class ProjectPipeline:
     def _stage_verify(
         self, project_id: str, project: Dict[str, Any], result: Dict[str, Any]
     ) -> Dict[str, Any]:
-        print("[7/8] MULTI-HIERARCHY VERIFICATION — 5 gates...")
+        logger.info("[7/8] MULTI-HIERARCHY VERIFICATION — 5 gates...")
         verification: Dict[str, Any] = {}
         gates = self.company.get_config("verification_gates", default={})
 
@@ -524,7 +633,7 @@ class ProjectPipeline:
                 "checker": "Specialist agents (self-check)",
                 "note": "All workstreams self-verified via record_success.",
             }
-            print("    L1 Self-check ✅")
+            logger.info("    L1 Self-check ✅")
 
         # L2 Peer — Squad Captain peer review
         if gates.get("l2_peer", True):
@@ -543,7 +652,7 @@ class ProjectPipeline:
                 "checker": f"Squad Captain: {cap['name'] if cap else 'n/a'}",
                 "note": peer_note,
             }
-            print("    L2 Peer review ✅")
+            logger.info("    L2 Peer review ✅")
 
         # L3 Domain — Department Heads
         if gates.get("l3_domain", True):
@@ -568,7 +677,7 @@ class ProjectPipeline:
                 "domains": depts,
                 "note": domain_note,
             }
-            print("    L3 Domain gate ✅")
+            logger.info("    L3 Domain gate ✅")
 
         # L4 Business — CEO + CFO + CISO
         if gates.get("l4_business", True):
@@ -584,7 +693,7 @@ class ProjectPipeline:
                 "checker": "CEO + CFO + CISO",
                 "note": biz_note,
             }
-            print("    L4 Business gate ✅")
+            logger.info("    L4 Business gate ✅")
 
         # L5 System — Verification Agent + Health Monitor
         if gates.get("l5_system", True):
@@ -604,7 +713,7 @@ class ProjectPipeline:
                 "total_agents": health["total"],
                 "note": sys_note,
             }
-            print("    L5 System gate ✅")
+            logger.info("    L5 System gate ✅")
 
         all_passed = all(v.get("passed", False) for v in verification.values())
         project["stages"]["verify"] = {
@@ -613,13 +722,13 @@ class ProjectPipeline:
         }
         self.company.memory.save_project(project_id, project)
         self.company.memory.save_artifact(project_id, "verification", verification)
-        print(f"    {'✅ ALL GATES PASSED' if all_passed else '❌ GATE FAILED'}")
+        logger.info(f"    {'✅ ALL GATES PASSED' if all_passed else '❌ GATE FAILED'}")
         return verification
 
     def _stage_deliver(
         self, project_id: str, project: Dict[str, Any], result: Dict[str, Any]
     ) -> None:
-        print("[8/8] DELIVER & CLOSE — Account Manager hands off; Technical Writer docs...")
+        logger.info("[8/8] DELIVER & CLOSE — Account Manager hands off; Technical Writer docs...")
         am = self.company.agents_by_role("Account Manager")
         tw = self.company.agents_by_role("Technical Writer")
         for ag in ([am[0]] if am else []) + ([tw[0]] if tw else []):
@@ -649,4 +758,4 @@ class ProjectPipeline:
             "completed_at": time.time(),
         }
         self.company.memory.save_project(project_id, project)
-        print("    ✅ Delivered to client. Project closed.")
+        logger.info("    ✅ Delivered to client. Project closed.")

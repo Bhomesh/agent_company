@@ -22,6 +22,69 @@ except Exception:  # pragma: no cover - yaml optional at import
     yaml = None
 
 
+# Sentinel used to distinguish "key absent" from "key present with value None".
+_MISSING = object()
+
+
+# Lightweight config schemas. Missing keys or wrong types fall back to defaults
+# (with a warning) instead of raising, keeping loading backward-compatible.
+COMPANY_CONFIG_SCHEMA: Dict[str, Any] = {
+    "company": {"type": dict, "required": {"name": str}},
+    "verification_gates": {
+        "type": dict,
+        "required": {
+            "l1_self": bool,
+            "l2_peer": bool,
+            "l3_domain": bool,
+            "l4_business": bool,
+            "l5_system": bool,
+        },
+    },
+    "hierarchy": {"type": list},
+    "self_healing": {"type": dict, "required": {"max_consecutive_errors": int}},
+}
+
+LLM_CONFIG_SCHEMA: Dict[str, Any] = {
+    "llm": {
+        "type": dict,
+        "required": {
+            "model": str,
+            "temperature": float,
+            "max_tokens": int,
+            "enabled": bool,
+            "fail_open": bool,
+        },
+    },
+}
+
+
+def _type_matches(value: Any, expected_type: type) -> bool:
+    """Check ``value`` against ``expected_type`` (bool is not treated as int/float)."""
+    if expected_type is bool:
+        return isinstance(value, bool)
+    if expected_type is int:
+        return isinstance(value, int) and not isinstance(value, bool)
+    if expected_type is float:
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    return isinstance(value, expected_type)
+
+
+def _default_for(expected_type: type) -> Any:
+    if expected_type is str:
+        return ""
+    if expected_type is bool:
+        return False
+    if expected_type is int:
+        return 0
+    if expected_type is float:
+        return 0.0
+    if expected_type is list:
+        return []
+    if expected_type is dict:
+        return {}
+    return None
+
+
 class AgentCompany:
     """The complete agent company. Every employee is an Agent."""
 
@@ -38,11 +101,14 @@ class AgentCompany:
     ):
         self.base_dir = Path(base_dir)
         self.config_path = Path(config_path) if config_path else self.base_dir / "config" / "company.yaml"
-        self.config = self._load_config(self.config_path)
+        self.config = self._load_config(self.config_path, COMPANY_CONFIG_SCHEMA)
         self.name = self.config.get("company", {}).get("name", company_name)
 
         # LLM config (config/llm.yaml)
-        self.llm_config = self._load_config(self.base_dir / "config" / "llm.yaml").get("llm", {}) or {}
+        self.llm_config = (
+            self._load_config(self.base_dir / "config" / "llm.yaml", LLM_CONFIG_SCHEMA).get("llm", {})
+            or {}
+        )
 
         # Shared memory
         self.memory = MemoryKeeper(str(self.base_dir / "memory"))
@@ -82,15 +148,74 @@ class AgentCompany:
 
     # ----- config -----
     @staticmethod
-    def _load_config(path: Path) -> Dict[str, Any]:
+    def _load_config(path: Path, schema: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         if yaml is None:
             return {}
         if not path.exists():
             return {}
         try:
-            return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        except Exception:
+            raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        except Exception as exc:  # pragma: no cover - depends on user files/env
+            logger.warning("[Company] Failed to read config %s (%s) — using defaults.", path, exc)
             return {}
+        if schema is None:
+            return raw if isinstance(raw, dict) else {}
+        return AgentCompany._validate_config(raw, schema)
+
+    @staticmethod
+    def _validate_config(config: Dict[str, Any], schema: Dict[str, Any]) -> Dict[str, Any]:
+        """Validate ``config`` against ``schema`` without ever raising.
+
+        Missing keys and wrong types produce a warning and fall back to defaults.
+        Extra keys present in the file are preserved.
+        """
+        if not isinstance(config, dict):
+            logger.warning("[Company] Config content is not a mapping — using defaults.")
+            return {}
+
+        cleaned: Dict[str, Any] = {}
+        for key, spec in schema.items():
+            expected_type = spec.get("type", dict)
+            required = spec.get("required") or {}
+            value = config.get(key, _MISSING)
+
+            if value is _MISSING or value is None or not _type_matches(value, expected_type):
+                if key in config:
+                    logger.warning(
+                        "[Company] Config key %r has wrong type (expected %s) — using defaults.",
+                        key,
+                        expected_type.__name__,
+                    )
+                else:
+                    logger.warning("[Company] Config key %r missing — using defaults.", key)
+                cleaned[key] = _default_for(expected_type)
+                continue
+
+            if expected_type is dict and required:
+                nested: Dict[str, Any] = {}
+                for subkey, sub_type in required.items():
+                    subval = value.get(subkey, _MISSING)
+                    if subval is _MISSING or subval is None or not _type_matches(subval, sub_type):
+                        if subkey in value:
+                            logger.warning(
+                                "[Company] Config key %r.%r has wrong type (expected %s) — using defaults.",
+                                key,
+                                subkey,
+                                sub_type.__name__,
+                            )
+                        else:
+                            logger.warning(
+                                "[Company] Config key %r.%r missing — using defaults.", key, subkey
+                            )
+                        nested[subkey] = _default_for(sub_type)
+                    else:
+                        nested[subkey] = subval
+                # Preserve any extra keys the user provided, overlaying validated ones.
+                cleaned[key] = {**value, **nested}
+            else:
+                cleaned[key] = value
+
+        return cleaned
 
     def get_config(self, *keys, default=None):
         cur = self.config

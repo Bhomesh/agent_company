@@ -31,6 +31,99 @@ try:
 except Exception:  # pragma: no cover - mcp optional at import
     FastMCP = None  # type: ignore
 
+# --------------------------------------------------------------------------- #
+# Pydantic input validation (with plain-dict fallback when pydantic is absent)
+# --------------------------------------------------------------------------- #
+try:
+    from pydantic import BaseModel, Field, ValidationError, field_validator
+    HAS_PYDANTIC = True
+except Exception:  # pragma: no cover - pydantic optional at import
+    HAS_PYDANTIC = False
+    BaseModel = object  # type: ignore[misc,assignment]
+    Field = lambda *args, **kwargs: None  # type: ignore[misc,assignment]
+    ValidationError = Exception  # type: ignore[misc,assignment]
+    field_validator = lambda *args, **kwargs: (lambda f: f)  # type: ignore[misc,assignment]
+
+_ALLOWED_DOMAINS = (
+    "web_application",
+    "mobile_application",
+    "ai_ml_application",
+    "cloud_infrastructure",
+    "data_analytics",
+    "cybersecurity",
+    "desktop_application",
+    "embedded_iot",
+)
+
+
+if HAS_PYDANTIC:
+    class CompanyStatusInput(BaseModel):
+        pass
+
+    class ListAgentsInput(BaseModel):
+        pass
+
+    class CreateProjectInput(BaseModel):
+        client_name: str = Field(min_length=1)
+        description: str = Field(min_length=1)
+        domain: str
+        tech_stack: Optional[str] = None
+        budget: Optional[float] = Field(default=None, gt=0)
+        deadline: Optional[str] = None
+
+        @field_validator("domain")
+        @classmethod
+        def _check_domain(cls, v: str) -> str:
+            if v not in _ALLOWED_DOMAINS:
+                raise ValueError(f"domain must be one of {_ALLOWED_DOMAINS}")
+            return v
+
+    class HealthCheckInput(BaseModel):
+        pass
+
+    class ShowMemoryInput(BaseModel):
+        pass
+
+    class SwarmPlanInput(BaseModel):
+        project_name: str = Field(min_length=1)
+        description: str = Field(min_length=1)
+        domain: str
+        tech_stack: Optional[str] = None
+
+        @field_validator("domain")
+        @classmethod
+        def _check_domain(cls, v: str) -> str:
+            if v not in _ALLOWED_DOMAINS:
+                raise ValueError(f"domain must be one of {_ALLOWED_DOMAINS}")
+            return v
+
+    class SwarmExecuteInput(BaseModel):
+        swarm_id: str = Field(min_length=1)
+        parallel: bool = False
+
+    class SwarmStatusInput(BaseModel):
+        swarm_id: Optional[str] = None
+
+    class AgentDelegateInput(BaseModel):
+        task_type: str = Field(min_length=1)
+        description: str = Field(min_length=1)
+        context: Optional[str] = None
+
+
+def _validate(model: Any, **kwargs: Any):
+    """Validate kwargs against a pydantic input model.
+
+    Returns (data_dict, None) on success, or (None, error_json) on failure.
+    When pydantic is not installed, falls back to plain dict pass-through.
+    """
+    if not HAS_PYDANTIC or model is None:
+        return kwargs, None
+    try:
+        return model(**kwargs).model_dump(mode="python"), None
+    except ValidationError as exc:  # type: ignore[misc]
+        return None, exc.json()
+
+
 # Allow running both as a module and as a script.
 sys.path.insert(0, ".")
 
@@ -140,14 +233,26 @@ if FastMCP is not None:
 
         Returns the full project result dict as JSON.
         """
-        company = get_company()
-        result = company.pipeline.run(
+        data, err = _validate(
+            CreateProjectInput,
             client_name=client_name,
-            project_description=description,
+            description=description,
             domain=domain,
             tech_stack=tech_stack,
             budget=budget,
             deadline=deadline,
+        )
+        if err is not None:
+            return json.dumps({"error": "Validation failed", "details": err}, indent=2)
+
+        company = get_company()
+        result = company.pipeline.run(
+            client_name=data["client_name"],
+            project_description=data["description"],
+            domain=data["domain"],
+            tech_stack=data["tech_stack"],
+            budget=data["budget"],
+            deadline=data["deadline"],
         )
         return json.dumps(result, indent=2, default=str)
 
@@ -187,6 +292,16 @@ if FastMCP is not None:
 
         Does NOT start any work — only produces the plan.
         """
+        data, err = _validate(
+            SwarmPlanInput,
+            project_name=project_name,
+            description=description,
+            domain=domain,
+            tech_stack=tech_stack,
+        )
+        if err is not None:
+            return json.dumps({"error": "Validation failed", "details": err}, indent=2)
+
         company = get_company()
         swarm_id = _swarm_id()
 
@@ -300,6 +415,17 @@ if FastMCP is not None:
 
         Returns the final swarm result with all phase outputs.
         """
+        data, err = _validate(
+            SwarmExecuteInput,
+            swarm_id=swarm_id,
+            parallel=parallel,
+        )
+        if err is not None:
+            return json.dumps({"error": "Validation failed", "details": err}, indent=2)
+
+        swarm_id = data["swarm_id"]
+        parallel = data["parallel"]
+
         company = get_company()
         swarm = _swarms.get(swarm_id)
         if not swarm:
@@ -395,6 +521,14 @@ if FastMCP is not None:
     @mcp.tool()
     def swarm_status(swarm_id: Optional[str] = None) -> str:
         """Return status of all swarms, or a specific swarm if swarm_id is given."""
+        data, err = _validate(
+            SwarmStatusInput,
+            swarm_id=swarm_id,
+        )
+        if err is not None:
+            return json.dumps({"error": "Validation failed", "details": err}, indent=2)
+
+        swarm_id = data["swarm_id"]
         company = get_company()
         if swarm_id:
             swarm = _swarms.get(swarm_id)
@@ -457,6 +591,19 @@ if FastMCP is not None:
         Example task types: write_prd, design_architecture, build_api,
         build_ui, write_tests, setup_deployment, research_brief, etc.
         """
+        data, err = _validate(
+            AgentDelegateInput,
+            task_type=task_type,
+            description=description,
+            context=context,
+        )
+        if err is not None:
+            return json.dumps({"error": "Validation failed", "details": err}, indent=2)
+
+        task_type = data["task_type"]
+        description = data["description"]
+        context = data["context"]
+
         company = get_company()
         agent = _agent_for_task(task_type)
         if not agent:
