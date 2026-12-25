@@ -496,19 +496,6 @@ if FastMCP is not None:
     # ---------------------------------------------------------------- #
     # Resources
     # ---------------------------------------------------------------- #
-    @mcp.resource("agent_company://status")
-    def status_resource() -> str:
-        return company_status()
-
-    @mcp.resource("agent_company://agents")
-    def agents_resource() -> str:
-        return list_agents()
-
-    @mcp.resource("agent_company://swarms")
-    def swarms_resource() -> str:
-        return swarm_status()
-
-
 def main() -> None:
     if FastMCP is None:
         print(
