@@ -20,6 +20,93 @@ Built with self-healing, replication, and multi-hierarchy verification gates.
 
 ---
 
+## How It Works
+
+### Agent Hierarchy (5 Verification Levels)
+
+```mermaid
+graph TD
+    L0[Level 0<br/>Founder / You<br/>Final approval]
+    L1[Level 1<br/>Executive<br/>CEO • CFO • CISO • CHRO • COO • CTO]
+    L2[Level 2<br/>Department Heads<br/>Engineering • Product • Research • Sales • Ops • QA • Security]
+    L3[Level 3<br/>Squad Captain<br/>Owns project end-to-end]
+    L4[Level 4<br/>Specialist Agents<br/>Dev • QA • DevOps • Designer • Analyst • Architect]
+    L5[Level 5<br/>Self-Healing & Replication<br/>Health Monitor • Self-Healing • Replication • Verification • Memory Keeper]
+
+    L0 -->|approves| L1
+    L1 -->|delegates| L2
+    L2 -->|forms team| L3
+    L3 -->|assigns work| L4
+    L4 -->|reports up| L3
+    L5 -.->|monitors & heals| L1
+    L5 -.->|monitors & heals| L2
+    L5 -.->|monitors & heals| L3
+    L5 -.->|monitors & heals| L4
+
+    style L0 fill:#f96,stroke:#333
+    style L1 fill:#e3f2fd,stroke:#1565c0
+    style L2 fill:#e8f5e9,stroke:#2e7d32
+    style L3 fill:#fff3e0,stroke:#ef6c00
+    style L4 fill:#f3e5f5,stroke:#7b1fa2
+    style L5 fill:#ffebee,stroke:#c62828
+```
+
+### Project Pipeline (8 Stages)
+
+```mermaid
+flowchart LR
+    A[Client Request] --> B[1. INTAKE<br/>Sales Director logs account]
+    B --> C[2. RESEARCH GATE<br/>Research Analyst + Director<br/>mandatory before any work]
+    C --> D{3. GO / NO-GO<br/>CEO + CFO + CISO}
+    D -- APPROVED --> E[4. TEAM FORMATION<br/>CHRO + Dept Heads<br/>Squad Captain + specialists]
+    D -- REJECTED --> X[Project stops<br/>No work begins]
+    E --> F[5. PLAN & DESIGN<br/>PRD + Architecture]
+    F --> G[6. EXECUTE<br/>Specialists build<br/>self-healing active]
+    G --> H[7. VERIFY<br/>5 gates must all pass]
+    H -- PASS --> I[8. DELIVER & CLOSE<br/>Account Manager hands off<br/>Technical Writer docs]
+    H -- FAIL --> G
+    I --> Z[Project complete<br/>stored in memory/]
+
+    style A fill:#e1f5fe,stroke:#01579b
+    style C fill:#fff8e1,stroke:#f9a825
+    style D fill:#e8f5e9,stroke:#2e7d32
+    style X fill:#ffebee,stroke:#c62828
+    style Z fill:#e8f5e9,stroke:#2e7d32
+```
+
+### Self-Healing & Replication Loop
+
+```mermaid
+graph TD
+    Agent[Agent at work] -->|fails / unresponsive| HM[Health Monitor<br/>Level 5 watchdog]
+    HM -->|detects failure| SHA[Self-Healing Agent]
+    SHA -->|restart or failover| Agent
+    SHA -->|if overloaded| RA[Replication Agent]
+    RA -->|spawn replica + restore context| Replica[(Replica Agent)]
+    Replica -->|takes over work| Agent
+    HM -->|circuit breaker| CEO[CEO / CHRO alerted]
+    style HM fill:#fff3e0,stroke:#ef6c00
+    style SHA fill:#e8f5e9,stroke:#2e7d32
+    style RA fill:#e3f2fd,stroke:#1565c0
+```
+
+---
+
+### Data Flow Per Stage
+
+| Stage | Owner | LLM Deliverable | Gate |
+|-------|-------|----------------|------|
+| Intake | Sales Director | Client intake brief | — |
+| Research | Research Analyst + Director | Structured research brief | Research gate |
+| Go / No-Go | CEO + CFO + CISO | Financial + security assessment | Go/No-Go gate |
+| Team Formation | CHRO + Dept Heads | Team charter + squad roster | — |
+| Plan & Design | Product Director + Solution Architect | PRD + Architecture doc | — |
+| Execute | Squad Captain + Specialists | Code, tests, configs, design specs | Self-check (L1) |
+| Verify | Verification Agent + all levels | Audit report per gate | 5 hierarchy gates |
+| Deliver | Account Manager + Technical Writer | Client handoff + docs | Ship |
+
+---
+
 ## Quick Start
 
 ```bash
